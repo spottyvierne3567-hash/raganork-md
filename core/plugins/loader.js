@@ -115,14 +115,17 @@ async function restoreExternalPlugins() {
 async function loadAll() {
   // migrations first: syncing a model before them can index a column that does not exist yet
   await require("../database").initializeDatabase();
-    const customDB = require("../custom-db");
-  await customDB.initialize();
+await loadDbConfig();
 
-  if (customDB.isReady) {
-    require("../lifecycle").onShutdown(() => customDB.close());
-  }
-  await loadDbConfig();
-  loadDirectory(`${PLUGIN_DIR}/sql/`, { swallow: false });
+const customDB = require("../custom-db");
+await customDB.initialize();
+
+if (customDB.isReady) {
+  require("../lifecycle").onShutdown(() => customDB.close());
+}
+
+loadDirectory(`${PLUGIN_DIR}/sql/`, { swallow: false });
+  
   loadDirectory(PLUGIN_DIR, { swallow: true });
   await syncTables();
   await restoreExternalPlugins();
