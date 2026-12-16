@@ -56,7 +56,7 @@ const entries = {
   PMB: { type: "string", default: "_Personal messages not allowed, BLOCKED!_" },
   READ_COMMAND: { type: "bool", default: true },
   RG: { type: "string", default: "919074309534-1632403322@g.us,120363116963909366@g.us" },
-  BOT_INFO: { type: "string", default: "𝖱𝖺𝗀𝖺𝗇𝗈𝗋𝗄;𝖱𝗒𝗓𝖾𝗇;default" },
+  BOT_INFO: { type: "string", default: "ᏔE̷𐌀ꪜE҉𝕽;𝕯α᭢𐌕ꫀ;default" },
   CATBOX_USERHASH: { type: "string", default: "" },
   RBG_KEY: { type: "string", default: "" },
   ALLOWED: { type: "string", default: "91,94,2" },
@@ -65,7 +65,7 @@ const entries = {
   HANDLERS: { type: "string", default: ".," },
   STICKER_DATA: { type: "string", default: "Raganork" },
   FORCE_STICKER_DATA: { type: "bool", default: false },
-  BOT_NAME: { type: "string", default: "Raganork" },
+  BOT_NAME: { type: "string", default: "ᏔE̷𐌀ꪜE҉𝕽" },
   AUDIO_DATA: {
     type: "string",
     default: "default",
