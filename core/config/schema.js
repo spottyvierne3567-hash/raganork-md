@@ -20,7 +20,7 @@ const entries = {
   AUTOMUTE_MSG: { type: "string", default: "_Group automuted!_\n_(edit AUTOMUTE_MSG)_" },
   ANTIWORD_WARN: { type: "string", default: "" },
   ANTI_SPAM: { type: "string", default: "919074309534-1632403322@g.us" },
-  MULTI_HANDLERS: { type: "bool", default: false },
+  MULTI_HANDLERS: { type: "bool", default: true },
   AUTO_LIKE_STATUS: { type: "bool", default: false },
   STATUS_LIKE_EMOJI: { type: "string", default: "❤️" },
   DISABLE_START_MESSAGE: { type: "bool", default: false },
