@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "assets": {
+    "main": {
+      "path": null,
+      "kind": null,
+      "mimetype": null,
+      "ptv": false
+    }
+  },
+  "presentation": "caption",
+  "videoStyle": "source",
+  "numbered": true,
+  "navigation": true,
+  "descriptions": false,
+  "order": "registry"
+}
