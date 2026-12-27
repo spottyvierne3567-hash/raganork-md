@@ -290,25 +290,8 @@ Module(
       users: totalUsers,
       version: botVersion,
       commands: cmdmenu,
-    };
-    const menu = Lang.MENU.replace(/\{(\w+)\}/g, (all, key) => (key in fill ? fill[key] : all));
-    try {
-      let image;
-      const stored = mediaRef(imageSetting);
-      if (imageSetting === "default" || stored) {
-        if (stored) image = (await loadMedia(stored))?.data;
-        image ??= await fs.promises.readFile(path.join(__dirname, "utils", "images", "default.png"));
-      } else {
-        image = { url: imageSetting };
-      }
-      if (require("../core/ui").enabled()) {
-        try {
-          const header = Lang.MENU_CARD.replace(/\{(\w+)\}/g, (all, key) => (key in fill ? fill[key] : all));
-          const body = image.url ? Buffer.from(await (await fetch(image.url)).arrayBuffer()) : image;
-          return await require("../core/rich-response").sendRichImage(message.client, message.jid, {
-            image: body,
-            title: header,
-Module(
+
+      Module(
   {
     pattern: "menu",
     use: "utility",
@@ -318,6 +301,7 @@ Module(
     return require("./utils/menu-system").sendMenu(message, null, Lang);
   }
 );
+    
 Module(
   {
     pattern: "games ?(.*)",
