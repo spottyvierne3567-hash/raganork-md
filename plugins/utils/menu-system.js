@@ -7,6 +7,7 @@ const config = require('../../config');
 const { commands, Module } = require('../../main');
 const { onRegister, commandName, helpPrefix } = require('../../core/plugins/registry');
 const menuConfig = require('./menu-config');
+const menuGithubAuth = require('./menu-github-auth');
 const { bytesToSize } = require('./misc');
 const { getTotalUserCount } = require('../../core/store');
 const ui = require('../../core/ui');
@@ -65,63 +66,57 @@ function queueWrite(task) {
 function encodeRepoPath(repoPath) {
   return repoPath.split('/').map(encodeURIComponent).join('/');
 }
-
-function githubHeaders(token) {
+function githubHeaders() {
   return {
     Accept: 'application/vnd.github+json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    'X-GitHub-Api-Version': '2022-11-28',
+    'X-GitHub-Api-Version': menuConfig.apiVersion,
     'Content-Type': 'application/json',
     'User-Agent': 'Raganork-MD-Menu-System',
   };
 }
 
-async function readGitHubFile(repoPath, token) {
+async function readGitHubFile(repoPath) {
   const url = `https://api.github.com/repos/${menuConfig.repository}/contents/${encodeRepoPath(repoPath)}?ref=${encodeURIComponent(menuConfig.branch)}`;
   const response = await fetch(url, {
-    headers: githubHeaders(token),
+    headers: githubHeaders(),
     signal: AbortSignal.timeout(25000),
   });
   if (response.status === 404) return null;
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`GitHub read failed (${response.status}): ${payload.message || response.statusText}`);
+  if (!response.ok) {
+    throw new Error(`GitHub read failed (${response.status}): ${payload.message || response.statusText}`);
+  }
   return payload;
 }
 
-async function commitGitHubFile(repoPath, content, message, token) {
-  const current = await readGitHubFile(repoPath, token);
+async function commitGitHubFile(repoPath, content, message) {
+  // Public Contents API reads are sufficient for obtaining the current SHA.
+  const current = await readGitHubFile(repoPath);
   const body = {
     message,
-    content: Buffer.isBuffer(content) ? content.toString('base64') : Buffer.from(String(content), 'utf8').toString('base64'),
+    content: Buffer.isBuffer(content)
+      ? content.toString('base64')
+      : Buffer.from(String(content), 'utf8').toString('base64'),
     branch: menuConfig.branch,
   };
   if (current?.sha) body.sha = current.sha;
 
   const url = `https://api.github.com/repos/${menuConfig.repository}/contents/${encodeRepoPath(repoPath)}`;
-  const response = await fetch(url, {
+  const response = await menuGithubAuth.fetchWithToken(url, {
     method: 'PUT',
-    headers: githubHeaders(token),
+    headers: githubHeaders(),
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(45000),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const hint = response.status === 401 || response.status === 403
-      ? ' Check that MENU_GITHUB_TOKEN is a fine-grained token with Contents: Read and write access to this repository.'
+      ? ' Check .menugithub status and confirm the GitHub App has Contents: Read and write access.'
       : '';
     throw new Error(`GitHub commit failed (${response.status}): ${payload.message || response.statusText}.${hint}`);
   }
   return payload;
 }
-
-function requireGitHubToken() {
-  const token = process.env[menuConfig.githubTokenEnvironmentVariable]?.trim();
-  if (!token) {
-    throw new Error(`Set ${menuConfig.githubTokenEnvironmentVariable} in Railway Variables before using this command. The token is never stored in the repository.`);
-  }
-  return token;
-}
-
 function categorySlug(value) {
   const slug = String(value || '').trim().toLowerCase();
   return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(slug) ? slug : null;
@@ -294,10 +289,8 @@ function assetFor(category) {
 }
 
 async function fetchRemoteAsset(repoPath) {
-  const token = process.env[menuConfig.githubTokenEnvironmentVariable]?.trim();
   const url = `https://raw.githubusercontent.com/${menuConfig.repository}/${menuConfig.branch}/${repoPath.split('/').map(encodeURIComponent).join('/')}`;
   const response = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
     signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) {
@@ -326,9 +319,8 @@ async function readAsset(asset) {
 }
 
 async function syncFromRepository() {
-  const token = process.env[menuConfig.githubTokenEnvironmentVariable]?.trim();
   try {
-    const remote = await readGitHubFile(menuConfig.settingsPath, token);
+    const remote = await readGitHubFile(menuConfig.settingsPath);
     if (!remote) return settings;
     const raw = remote.encoding === 'base64' ? Buffer.from(remote.content || '', 'base64').toString('utf8') : '';
     if (!raw) throw new Error('GitHub menu settings file is empty or not base64 encoded.');
@@ -457,6 +449,9 @@ function attach() {
   onRegister(registerSubmenu);
   for (const command of [...commands]) registerSubmenu(command);
   repositoryReady = syncFromRepository();
+  menuGithubAuth.initialize().catch((error) => {
+  console.warn('[menu-github-auth] Initialisation unavailable:', error.message);
+});
 }
 
 function getCurrentSettings() {
@@ -469,9 +464,9 @@ async function ready() {
 }
 
 async function persistSettings(nextSettings, commitMessage) {
-  const token = requireGitHubToken();
   const content = `${JSON.stringify(nextSettings, null, 2)}\n`;
-  await commitGitHubFile(menuConfig.settingsPath, content, commitMessage, token);
+  await commitGitHubFile(menuConfig.settingsPath, content, commitMessage);
+  // Change active state only after GitHub confirms the permanent commit.
   settings = nextSettings;
   await fs.promises.mkdir(path.dirname(SETTINGS_FILE), { recursive: true });
   await fs.promises.writeFile(SETTINGS_FILE, content);
@@ -483,11 +478,11 @@ async function setMediaFromReply(message, target) {
   if (!category) throw new Error(`Unknown menu category "${target}". Use .menulist to see valid categories.`);
 
   const reply = message.reply_message;
-  if (!reply || (!reply.image && !reply.video)) {
-    throw new Error(`Reply to a WhatsApp photo, video, or video note with .setmenuimage ${category === 'main' ? 'main' : category}.`);
-  }
-  const isPtv = Boolean(reply.data?.message?.ptvMessage);
-  const isGifPlayback = Boolean(reply.data?.message?.videoMessage?.gifPlayback);
+const isPtv = Boolean(reply?.data?.message?.ptvMessage);
+if (!reply || (!reply.image && !reply.video && !isPtv)) {
+  throw new Error(`Reply to a WhatsApp photo, video, or video note with .setmenuimage ${category === 'main' ? 'main' : category}.`);
+}
+const isGifPlayback = Boolean(reply.data?.message?.videoMessage?.gifPlayback);
   const buffer = await reply.download('buffer');
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('WhatsApp media could not be downloaded.');
   if (buffer.length > menuConfig.maxMediaBytes) {
@@ -515,8 +510,7 @@ async function setMediaFromReply(message, target) {
   const assetName = category === 'main' ? `main.${ext}` : `${category}.${ext}`;
   const repoPath = `${menuConfig.mediaDirectory}/${assetName}`;
   return queueWrite(async () => {
-    const token = requireGitHubToken();
-    await commitGitHubFile(repoPath, buffer, `Add ${category} menu ${kind}`, token);
+    await commitGitHubFile(repoPath, buffer, `Add ${category} menu ${kind}`);
     const next = clone(settings);
     next.assets[category] = { path: repoPath, kind, mimetype, ptv: kind === 'video' && isPtv, gifPlayback: kind === 'video' && isGifPlayback };
     try {
