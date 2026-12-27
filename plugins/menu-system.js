@@ -2,6 +2,7 @@
 
 const { Module } = require('../main');
 const menu = require('./utils/menu-system');
+const githubAuth = require('./utils/menu-github-auth');
 const { helpPrefix } = require('../core/plugins/registry');
 
 menu.attach();
@@ -90,4 +91,106 @@ Module({
   if (raw && !category) return message.sendReply(`Unknown category. Available: ${menu.getCategories().join(', ')}`);
   const Lang = require('./utils/lang').getString('commands');
   return menu.sendMenu(message, category, Lang);
+});
+
+Module({
+  pattern: 'menugithub\\s+(auth|status|logout)$',
+  fromMe: true,
+  use: 'settings',
+  desc: 'Connect, inspect, or disconnect the menu system GitHub storage authorisation.',
+  usage: '.menugithub auth|status|logout',
+}, async (message, match) => {
+  const action = String(match?.[1] || '').trim().toLowerCase();
+  const jid = String(message.jid || '');
+
+  if (action === 'auth') {
+    if (jid.endsWith('@g.us')) {
+      return message.sendReply('For security, run .menugithub auth in a private chat with the bot.');
+    }
+
+    try {
+      const flow = await githubAuth.beginAuthorization();
+      await message.sendReply([
+        '*GITHUB AUTHORISATION*',
+        '',
+        `1. Open: ${flow.verificationUri}`,
+        `2. Enter this one-time code: *${flow.userCode}*`,
+        '',
+        'Approve the Raganork Menu Storage app on GitHub. Keep this code private.',
+        `The code expires at ${new Date(flow.expiresAt).toLocaleTimeString()}.`,
+        'I will check the approval automatically and message you again when setup finishes.',
+      ].join('\n'));
+
+      githubAuth.completeAuthorization(flow.handle).then(async (status) => {
+        const text = status.persistencePending
+          ? [
+              '⚠️ *GITHUB AUTHORISED — STORAGE SAVE PENDING*',
+              `Account: ${status.account}`,
+              `Repository: ${status.repository}`,
+              'GitHub issued the credentials, but Neon did not confirm the encrypted save yet.',
+              'The bot is retrying the save automatically. Do not restart the bot until .menugithub status confirms the connection.',
+            ].join('\n')
+          : [
+              '✅ *GITHUB CONNECTED*',
+              `Account: ${status.account}`,
+              `Repository: ${status.repository}`,
+              `Storage branch: ${status.branch}`,
+              `Contents permission: ${status.contentsPermission}`,
+              'Encrypted credentials were saved to the existing Neon custom storage.',
+              'No new Railway environment variables are required.',
+            ].join('\n');
+        await message.client.sendMessage(jid, { text });
+      }).catch(async (error) => {
+        await message.client.sendMessage(jid, {
+          text: `⛔ GitHub authorisation failed: ${error.message}`,
+        }).catch(() => {});
+      });
+      return;
+    } catch (error) {
+      return message.sendReply(`⛔ Could not start GitHub authorisation: ${error.message}`);
+    }
+  }
+
+  if (action === 'status') {
+    try {
+      const status = await githubAuth.getStatus();
+      if (!status.connected) {
+        const reason = status.persistencePending
+          ? 'GitHub approved the credentials, but Neon has not confirmed the encrypted save. The bot is retrying. Do not restart yet.'
+          : status.needsAuthorization
+            ? 'The saved refresh token has expired. Run .menugithub auth again.'
+            : 'Run .menugithub auth to connect the bot.';
+        return message.sendReply([
+          '*GITHUB STORAGE STATUS*',
+          'Connection: Not yet confirmed',
+          `Repository: ${status.repository}`,
+          `Storage branch: ${status.branch}`,
+          reason,
+        ].join('\n'));
+      }
+      return message.sendReply([
+        '*GITHUB STORAGE STATUS*',
+        'Connection: ✅ Connected',
+        `Account: ${status.account}`,
+        `Repository: ${status.repository}`,
+        `Storage branch: ${status.branch}`,
+        `Contents permission: ${status.contentsPermission}`,
+        `Account can push: ${status.repositoryPush ? 'Yes' : 'No'}`,
+        `Access token expires: ${status.accessTokenExpiresAt}`,
+        `Refresh token expires: ${status.refreshTokenExpiresAt}`,
+        `Automatic refresh: ${status.automaticRefresh ? 'Active' : 'Inactive'}`,
+      ].join('\n'));
+    } catch (error) {
+      return message.sendReply(`⛔ Could not verify GitHub storage: ${error.message}`);
+    }
+  }
+
+  if (action === 'logout') {
+    try {
+      await githubAuth.logout();
+      return message.sendReply('✅ The encrypted GitHub credentials have been removed from Neon custom storage. This does not remove menu media/settings from GitHub or revoke the app from your GitHub account.');
+    } catch (error) {
+      return message.sendReply(`⛔ Could not remove GitHub credentials: ${error.message}`);
+    }
+  }
 });
