@@ -4,19 +4,13 @@
 // License with additional terms. See the LICENSE and NOTICE files.
 
 const { commands, Module } = require("../main");
-const { VERSION } = require("../config");
 const config = require("../config");
 const { helpPrefix, commandName } = require("../core/plugins/registry");
-const os = require("os");
-const path = require("path");
-const fs = require("fs");
-const { saveMedia, loadMedia, mediaRef, MAX_MEDIA_BYTES } = require("../core/db/models/media");
-const { bytesToSize } = require("./utils/misc");
 const { setVar } = require("./manage");
-const { getTotalUserCount } = require("../core/store");
 const { parseAliveMessage, sendAliveMessage } = require("./utils/alive-parser");
 const { getString } = require("./utils/lang");
 const Lang = getString("commands");
+require("./utils/menu-system").attach();
 const category = (use) => Lang[`CAT_${use.toUpperCase()}`] || use;
 
 
@@ -314,20 +308,14 @@ Module(
           return await require("../core/rich-response").sendRichImage(message.client, message.jid, {
             image: body,
             title: header,
-            tables,
-            footer: Lang.MENU_FOOTER.replaceAll("{p}", handlerPrefix),
-          });
-        } catch (error) {
-          console.error("[ui] rich menu failed, falling back to the image:", error.message);
-        }
-      }
-      await message.client.sendMessage(message.jid, { image, caption: menu });
-    } catch (error) {
-      console.error("Error sending menu:", error);
-      await message.client.sendMessage(message.jid, {
-        text: menu,
-      });
-    }
+Module(
+  {
+    pattern: "menu",
+    use: "utility",
+    desc: Lang.MENU_DESC,
+  },
+  async (message) => {
+    return require("./utils/menu-system").sendMenu(message, null, Lang);
   }
 );
 Module(
@@ -424,25 +412,19 @@ Module(
   {
     pattern: "setimage",
     fromMe: true,
-    desc: Lang.SETIMAGE_DESC,
+    desc: "Sets the main menu media (reply to a photo, video, or video note)",
+    usage: ".setimage (reply to media)",
     use: "settings",
   },
   async (message) => {
-    const reply = message.reply_message;
-    if (!reply?.image) return await message.sendReply(Lang.SETIMAGE_NEED.format(helpPrefix()));
-
-    const file = await reply.download();
     try {
-      if ((await fs.promises.stat(file)).size > MAX_MEDIA_BYTES) {
-        return await message.sendReply(Lang.SETIMAGE_TOO_LARGE);
-      }
-      const ref = await saveMedia("bot-image", await fs.promises.readFile(file), reply.mimetype || "image/jpeg");
-      const parts = config.BOT_INFO.split(";");
-      parts[2] = ref;
-      await setVar("BOT_INFO", parts.join(";"));
-      return await message.sendReply(Lang.SETIMAGE_DONE);
-    } finally {
-      await fs.promises.unlink(file).catch((error) => console.error("Failed to delete bot image download:", error.message));
+      const result = await require("./utils/menu-system").setMediaFromReply(message, "main");
+
+      return message.sendReply(
+        `✅ Main menu ${result.kind}${result.ptv ? " (video note)" : ""} committed to GitHub.`
+      );
+    } catch (error) {
+      return message.sendReply(`⛔ Could not save main menu media: ${error.message}`);
     }
   }
 );
