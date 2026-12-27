@@ -224,84 +224,11 @@ Module(
     use: "utility",
     desc: Lang.MENU_DESC,
   },
-  async (message, match) => {
-    const stars = ["✦", "✯", "✯", "✰", "◬"];
-    const star = stars[Math.floor(Math.random() * stars.length)];
-
-    let types = [
-      ...new Set(
-        commands.filter((e) => e.pattern).map((e) => e.use || "general")
-      ),
-    ];
-
-    let cmd_obj = {};
-    for (const command of commands) {
-      let type_det = command.use || "general";
-      if (!cmd_obj[type_det]?.length) cmd_obj[type_det] = [];
-      let cmd_name = commandName(command);
-      if (cmd_name) cmd_obj[type_det].push(cmd_name);
-    }
-
-    let final = "";
-    let i = 0;
-    const handlerPrefix = helpPrefix();
-    const COLUMNS = 3;
-    const tables = types.map((n) => {
-      const names = cmd_obj[n].map((x) => handlerPrefix + x.trim());
-      const rows = [];
-      for (let k = 0; k < names.length; k += COLUMNS) rows.push(Array.from({ length: COLUMNS }, (_, c) => names[k + c] || ""));
-      const label = category(n).toUpperCase();
-      return { title: label, headers: [label, ...Array(COLUMNS - 1).fill("")], rows };
-    });
-    for (const n of types) {
-      for (const x of cmd_obj[n]) {
-        i = i + 1;
-        const label = category(n);
-        const newn = label.charAt(0).toUpperCase() + label.slice(1);
-        final += `${
-          final.includes(newn) ? "" : "\n\n╭════〘 *_`" + newn + "`_* 〙════⊷❍"
-        }\n┃${star}│ _\`${i}.\` ${handlerPrefix}${x.trim()}_${
-          cmd_obj[n]?.indexOf(x) === cmd_obj[n]?.length - 1
-            ? `\n┃${star}╰─────────────────❍\n╰══════════════════⊷❍`
-            : ""
-        }`;
-      }
-    }
-
-    let cmdmenu = final.trim();
-    const used = bytesToSize(os.freemem());
-    const total = bytesToSize(os.totalmem());
-    const totalUsers = await getTotalUserCount();
-    const infoParts = config.BOT_INFO.split(";");
-    const botName = infoParts[0] || Lang.MY_BOT;
-    const botOwner = infoParts[1] || Lang.NA;
-    const botVersion = VERSION;
-    const imageSetting = infoParts[2] || "default";
-
-    const fill = {
-      name: botName,
-      star,
-      owner: botOwner,
-      user: (message.senderName || "").replace(/[\r\n]+/gm, ""),
-      mode: config.MODE,
-      server: os.platform() === "linux" ? "Linux" : Lang.UNKNOWN_OS,
-      used,
-      total,
-      users: totalUsers,
-      version: botVersion,
-      commands: cmdmenu,
-
-      Module(
-  {
-    pattern: "menu",
-    use: "utility",
-    desc: Lang.MENU_DESC,
-  },
   async (message) => {
     return require("./utils/menu-system").sendMenu(message, null, Lang);
   }
 );
-    
+
 Module(
   {
     pattern: "games ?(.*)",
