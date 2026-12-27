@@ -7,7 +7,18 @@ const path = require("path");
 const config = require("../../config");
 
 const commands = [];
+const registrationListeners = new Set();
 let currentSource = null;
+
+function onRegister(listener) {
+  if (typeof listener !== "function") {
+    throw new TypeError("registration listener must be a function");
+  }
+
+  registrationListeners.add(listener);
+
+  return () => registrationListeners.delete(listener);
+}
 
 const VALID_EVENTS = ["photo", "image", "text", "button", "group-update", "message", "start"];
 
@@ -78,6 +89,9 @@ function patternFor(cmd) {
 }
 
 function commandName(cmd) {
+    if (typeof cmd.menuName === "string" && cmd.menuName.trim()) {
+    return cmd.menuName.trim().toLowerCase();
+    }
   let source = cmd.rawPattern;
   if (source === undefined) {
     if (cmd.pattern === undefined) return "";
@@ -120,6 +134,13 @@ function Module(info, func) {
   const hidden = (name, value) =>
     Object.defineProperty(commandInfo, name, { value, enumerable: false, writable: true });
   hidden("source", currentSource);
+  if (typeof info.menuName === "string" && info.menuName.trim()) {
+  hidden("menuName", info.menuName.trim());
+}
+
+if (info.menuLauncher) {
+  hidden("menuLauncher", true);
+}
   if (typeof info.name === "string" && info.name.trim()) hidden("name", info.name.trim());
   if (info.bypassQueue) hidden("bypassQueue", true);
   if (info.status) hidden("status", true);
@@ -132,7 +153,19 @@ function Module(info, func) {
   }
 
   commands.push(commandInfo);
-  return commandInfo;
+
+for (const listener of registrationListeners) {
+  try {
+    listener(commandInfo);
+  } catch (error) {
+    console.error(
+      "[plugin registry] registration listener failed:",
+      error?.stack || error
+    );
+  }
+}
+
+return commandInfo;
 }
 
 function setCurrentSource(file) {
@@ -169,6 +202,7 @@ function unload(file) {
 module.exports = {
   Module,
   commands,
+  onRegister,
   buildHandlerPrefix,
   currentHandlerPrefix,
   helpPrefix,
