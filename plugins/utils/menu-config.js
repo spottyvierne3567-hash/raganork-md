@@ -1,12 +1,14 @@
 'use strict';
 
-// Menu assets are version-controlled with the bot. Keep secrets out of this file.
+// Public, non-secret configuration for the GitHub-backed menu store.
 module.exports = Object.freeze({
+  clientId: 'Iv23lilr0mV6AODxWQu9',
   repository: 'spottyvierne3567-hash/raganork-md',
-  branch: process.env.MENU_GITHUB_BRANCH?.trim() || 'menu-system-v1',
+  repositoryId: '1467249840',
+  branch: 'menu-data',
   mediaDirectory: 'plugins/utils/menu-media',
   settingsPath: 'plugins/utils/menu-settings.json',
   defaultMainMedia: null,
   maxMediaBytes: 20 * 1024 * 1024,
-  githubTokenEnvironmentVariable: 'MENU_GITHUB_TOKEN',
+  apiVersion: '2022-11-28',
 });
