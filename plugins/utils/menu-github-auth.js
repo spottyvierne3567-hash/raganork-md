@@ -358,7 +358,7 @@ async function verifyRepositoryAccess(accessToken) {
 
   return {
     login: user.login,
-    installationId: installation.id,
+    installationId: verifiedInstallation.id,
     contentsPermission: verifiedInstallation.permissions.contents,
     repositoryPush: userCanPush,
     repositoryId: String(targetRepository.id),
