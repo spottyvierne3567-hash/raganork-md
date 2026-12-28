@@ -10,7 +10,7 @@
     }
   },
   "presentation": "caption",
-  "videoStyle": "source",
+  "videoStyle": "ptv",
   "numbered": true,
   "navigation": true,
   "descriptions": false,
