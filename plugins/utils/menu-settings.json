@@ -13,13 +13,6 @@
       "mimetype": "video/mp4",
       "ptv": false,
       "gifPlayback": false
-    },
-    "general": {
-      "path": "plugins/utils/menu-media/general.mp4",
-      "kind": "video",
-      "mimetype": "video/mp4",
-      "ptv": false,
-      "gifPlayback": false
     }
   },
   "presentation": "caption",
