@@ -7,6 +7,13 @@
       "mimetype": "image/jpeg",
       "ptv": false,
       "gifPlayback": false
+    },
+    "owner": {
+      "path": "plugins/utils/menu-media/owner.mp4",
+      "kind": "video",
+      "mimetype": "video/mp4",
+      "ptv": false,
+      "gifPlayback": false
     }
   },
   "presentation": "caption",
