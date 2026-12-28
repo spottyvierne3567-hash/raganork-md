@@ -94,11 +94,11 @@ Module({
 });
 
 Module({
-  pattern: 'menugithub\\s+(auth|status|logout)$',
+  pattern: 'menu\\s+github\\s+(auth|status|logout)$',
   fromMe: true,
   use: 'settings',
   desc: 'Connect, inspect, or disconnect the menu system GitHub storage authorisation.',
-  usage: '.menugithub auth|status|logout',
+  usage: '.menu github auth|status|logout',
 }, async (message, match) => {
   const action = String(match?.[1] || '').trim().toLowerCase();
   const jid = String(message.jid || '');
