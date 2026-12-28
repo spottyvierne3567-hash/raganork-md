@@ -2,9 +2,9 @@
   "version": 1,
   "assets": {
     "main": {
-      "path": "plugins/utils/menu-media/main.jpg",
-      "kind": "image",
-      "mimetype": "image/jpeg",
+      "path": "plugins/utils/menu-media/main.mp4",
+      "kind": "video",
+      "mimetype": "video/mp4",
       "ptv": false,
       "gifPlayback": false
     },
