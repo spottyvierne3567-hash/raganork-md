@@ -2,11 +2,10 @@
   "version": 1,
   "assets": {
     "main": {
-      "path": "plugins/utils/menu-media/main.jpg",
-      "kind": "image",
-      "mimetype": "image/jpeg",
-      "ptv": false,
-      "gifPlayback": false
+      "path": null,
+      "kind": null,
+      "mimetype": null,
+      "ptv": false
     },
     "owner": {
       "path": "plugins/utils/menu-media/owner.mp4",
