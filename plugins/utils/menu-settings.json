@@ -14,6 +14,13 @@
       "mimetype": "video/mp4",
       "ptv": false,
       "gifPlayback": false
+    },
+    "general": {
+      "path": "plugins/utils/menu-media/general.jpg",
+      "kind": "image",
+      "mimetype": "image/jpeg",
+      "ptv": false,
+      "gifPlayback": false
     }
   },
   "presentation": "caption",
