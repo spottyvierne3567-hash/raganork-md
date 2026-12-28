@@ -220,7 +220,7 @@ Module(
 
 Module(
   {
-    pattern: "menu",
+    pattern: "menu$",
     use: "utility",
     desc: Lang.MENU_DESC,
   },
