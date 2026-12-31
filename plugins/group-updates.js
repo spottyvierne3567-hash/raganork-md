@@ -22,18 +22,12 @@ const {
   sendWelcomeMessage,
 } = require("./utils/welcome-parser");
 
-async function isSuperAdmin(message, user = message.client.user.id) {
-  var metadata = await message.client.groupMetadata(message.jid);
-  let superadmin = metadata.participants.filter((v) => v.admin == "superadmin");
-  superadmin = superadmin.length ? superadmin[0].id == user : false;
-  return superadmin;
-}
+
 const { Module } = require("../main");
 const config = require("../config");
 const { helpPrefix } = require("../core/plugins/registry");
 const { getGroupName } = require("../core/store");
-const { isBot, adminAccessFor } = require("../core/identity");
-const { isSudo } = require("../core/sudo");
+const { adminAccessFor } = require("../core/identity");
 const { getString } = require("./utils/lang");
 const Lang = getString("group_updates");
 
@@ -58,6 +52,371 @@ function tConvert(time) {
 
 async function extractData(message) {
   return message.quoted.message.stickerMessage.fileSha256.toString();
+}
+
+function cleanJid(value) {
+  if (typeof value !== "string" || !value.includes("@")) return null;
+  const [user, server] = value.split("@");
+  if (!user || !server) return null;
+  return `${user.split(":")[0]}@${server}`;
+}
+
+async function expandJids(client, values) {
+  const found = new Set();
+  const mapping = client.signalRepository?.lidMapping;
+  const queue = (Array.isArray(values) ? values : [values]).filter(Boolean);
+
+  for (const value of queue) {
+    const jid = cleanJid(value);
+    if (!jid || found.has(jid)) continue;
+    found.add(jid);
+
+    try {
+      if (jid.endsWith("@lid")) {
+        const pn = await mapping?.getPNForLID?.(jid);
+        const cleanPn = cleanJid(pn);
+        if (cleanPn) found.add(cleanPn);
+      } else if (jid.endsWith("@s.whatsapp.net")) {
+        const lid = await mapping?.getLIDForPN?.(jid);
+        const cleanLid = cleanJid(lid);
+        if (cleanLid) found.add(cleanLid);
+      }
+    } catch (_) {
+      // A mapping may not be cached yet. Exact JID matching remains available.
+    }
+  }
+
+  return found;
+}
+
+async function sameWhatsAppAccount(client, left, right) {
+  const [a, b] = await Promise.all([
+    expandJids(client, left),
+    expandJids(client, right),
+  ]);
+  for (const jid of a) if (b.has(jid)) return true;
+  return false;
+}
+
+async function isConnectedOwner(client, actorJids) {
+  // The connected WhatsApp account is the only exempt identity.
+  // SUDO_MAP / SUDO users are deliberately not considered here.
+  return sameWhatsAppAccount(client, actorJids, [
+    client.user?.id,
+    client.user?.lid,
+  ]);
+}
+
+function participantIds(participant) {
+  if (!participant) return [];
+  if (typeof participant === "string") return [participant];
+  return [participant.id, participant.lid, participant.phoneNumber].filter(Boolean);
+}
+
+function contactFromSocket(client, aliases) {
+  const stores = [
+    client.contacts,
+    client.store?.contacts,
+    client.contactStore?.contacts,
+    client.contactCache,
+  ];
+
+  for (const store of stores) {
+    if (!store) continue;
+    for (const jid of aliases) {
+      let contact = null;
+      try {
+        contact = typeof store.get === "function" ? store.get(jid) : store[jid];
+      } catch (_) {}
+      if (contact) return contact;
+    }
+  }
+  return null;
+}
+
+function nameFromContact(contact) {
+  if (!contact || typeof contact !== "object") return null;
+  for (const value of [
+    contact.name,
+    contact.notify,
+    contact.pushName,
+    contact.verifiedName,
+    contact.displayName,
+  ]) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+async function participantName(client, participant, metadata) {
+  const aliases = await expandJids(client, participantIds(participant));
+  let metadataParticipant = null;
+
+  for (const candidate of metadata?.participants || []) {
+    if (await sameWhatsAppAccount(client, [...aliases], participantIds(candidate))) {
+      metadataParticipant = candidate;
+      break;
+    }
+  }
+
+  const contact = contactFromSocket(client, [...aliases]);
+  const name =
+    nameFromContact(participant) ||
+    nameFromContact(metadataParticipant) ||
+    nameFromContact(contact);
+  if (name) return name;
+
+  const fallbackJid =
+    participant?.phoneNumber ||
+    participant?.id ||
+    participant?.lid ||
+    metadataParticipant?.phoneNumber ||
+    metadataParticipant?.id ||
+    metadataParticipant?.lid;
+  const number = cleanJid(fallbackJid)?.split("@")[0];
+  return number ? `@${number}` : "Unknown member";
+}
+
+async function actorMentionJid(message) {
+  const aliases = await expandJids(message.client, [message.authorPn, message.from]);
+  return (
+    [...aliases].find((jid) => jid.endsWith("@s.whatsapp.net")) ||
+    cleanJid(message.authorPn) ||
+    cleanJid(message.from)
+  );
+}
+
+function formatLagosDate(message) {
+  let date = null;
+  const raw = message.eventTimestamp;
+
+  if (raw !== null && raw !== undefined && raw !== "") {
+    const numeric = Number(raw);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      date = new Date(numeric < 1e12 ? numeric * 1000 : numeric);
+    } else {
+      const parsed = new Date(raw);
+      if (!Number.isNaN(parsed.getTime())) date = parsed;
+    }
+  }
+
+  if (!date || Number.isNaN(date.getTime())) date = new Date();
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Lagos",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  })
+    .format(date)
+    .replace(/\b(AM|PM)\b/g, (value) => value.toLowerCase());
+}
+
+async function sendPdmNotification(message, targets) {
+  const { client, jid, action } = message;
+  try {
+    const metadata = await client.groupMetadata(jid).catch(() => null);
+    const names = [];
+    for (const target of targets) {
+      names.push(await participantName(client, target, metadata));
+    }
+
+    const actorJid = await actorMentionJid(message);
+    const actorLabel = message.authorUsername
+      ? `@${String(message.authorUsername).replace(/^@/, "")}`
+      : actorJid
+        ? `@${actorJid.split("@")[0]}`
+        : "Unknown admin";
+    const promoted = action === "promote";
+    const heading = promoted ? "GROUP PROMOTION" : "GROUP DEMOTION";
+    const affectedLabel = promoted ? "👥 *Promoted User:*" : "👤 *Demoted User:*";
+    const actorField = promoted ? "Promoted By" : "Demoted By";
+    const text =
+      `*『 ${heading} 』*\n\n` +
+      `${affectedLabel}\n` +
+      `${names.map((name) => `• ${name}`).join("\n")}\n\n` +
+      `👑 *${actorField}:* ${actorLabel}\n\n` +
+      `📅 *Date:* ${formatLagosDate(message)}`;
+
+    await client.sendMessage(jid, {
+      text,
+      mentions: actorJid ? [actorJid] : [],
+    });
+  } catch (error) {
+    console.error("PDM notification error:", error);
+  }
+}
+
+async function notifyConnectedOwner(client, groupJid, reason) {
+  const aliases = await expandJids(client, [client.user?.id, client.user?.lid]);
+  const destination =
+    [...aliases].find((jid) => jid.endsWith("@s.whatsapp.net")) ||
+    [...aliases][0];
+
+  const text =
+    `⚠️ *GROUP PROTECTION COULD NOT COMPLETE*\n\n` +
+    `Group: ${groupJid}\n` +
+    `${reason}\n\n` +
+    `Please check the bot's administrator permissions and the affected members' roles.`;
+
+  if (!destination) {
+    console.error("Could not notify the connected owner:", reason);
+    return;
+  }
+
+  try {
+    await client.sendMessage(destination, { text });
+  } catch (error) {
+    console.error("Failed to notify the connected owner:", error);
+  }
+}
+
+async function findParticipantJid(client, metadata, identities, fallback) {
+  for (const candidate of metadata?.participants || []) {
+    if (await sameWhatsAppAccount(client, identities, participantIds(candidate))) {
+      return cleanJid(candidate.id || candidate.lid || candidate.phoneNumber);
+    }
+  }
+  return cleanJid(fallback);
+}
+
+async function updateParticipantsAndCheck(client, groupJid, ids, action) {
+  const uniqueIds = [...new Set(ids.map(cleanJid).filter(Boolean))];
+  if (!uniqueIds.length) return [];
+
+  const response = await client.groupParticipantsUpdate(groupJid, uniqueIds, action);
+  return uniqueIds.map((jid, index) => {
+    const item = Array.isArray(response)
+      ? response.find((entry) => cleanJid(entry?.jid) === jid) || response[index]
+      : response;
+    return {
+      jid,
+      success: String(item?.status) === "200",
+      status: item?.status ?? "no status returned",
+    };
+  });
+}
+
+async function enforceAntiPromotionRule(message, targets, rule) {
+  const { client, jid } = message;
+  const metadata = await client.groupMetadata(jid).catch(() => null);
+  let botIsAdmin = false;
+
+  try {
+    botIsAdmin = await isAdmin(message);
+  } catch (_) {}
+
+  if (!botIsAdmin) {
+    await notifyConnectedOwner(
+      client,
+      jid,
+      "The bot is not an administrator, so it cannot reverse the role change or demote the responsible admin.",
+    );
+    return;
+  }
+
+  const failures = [];
+  const actorIdentity = [message.from, message.authorPn].filter(Boolean);
+  const actorJid = await findParticipantJid(
+    client,
+    metadata,
+    actorIdentity,
+    message.authorPn || message.from,
+  );
+
+  if (rule === "antipromote") {
+    // Never remove the connected owner's administrator role, even if another
+    // administrator attempts to promote that account while this rule is on.
+    const targetsToDemote = [];
+    for (const target of targets) {
+      if (await isConnectedOwner(client, participantIds(target))) continue;
+      const targetJid = await findParticipantJid(
+        client,
+        metadata,
+        participantIds(target),
+        target?.id || target?.lid || target?.phoneNumber,
+      );
+      if (targetJid) targetsToDemote.push(targetJid);
+    }
+
+    if (targetsToDemote.length) {
+      try {
+        const results = await updateParticipantsAndCheck(
+          client,
+          jid,
+          targetsToDemote,
+          "demote",
+        );
+        for (const result of results) {
+          if (!result.success) {
+            failures.push(`Could not demote promoted member ${result.jid} (status: ${result.status}).`);
+          }
+        }
+      } catch (error) {
+        failures.push(`Could not reverse the promotion(s): ${error.message}`);
+      }
+    }
+  } else if (rule === "antidemote") {
+    // Restore every demoted administrator, including the connected owner's
+    // account if the owner was the target of the demotion.
+    const targetsToPromote = [];
+    for (const target of targets) {
+      const targetJid = await findParticipantJid(
+        client,
+        metadata,
+        participantIds(target),
+        target?.id || target?.lid || target?.phoneNumber,
+      );
+      if (targetJid) targetsToPromote.push(targetJid);
+    }
+
+    if (targetsToPromote.length) {
+      try {
+        const results = await updateParticipantsAndCheck(
+          client,
+          jid,
+          targetsToPromote,
+          "promote",
+        );
+        for (const result of results) {
+          if (!result.success) {
+            failures.push(`Could not restore administrator ${result.jid} (status: ${result.status}).`);
+          }
+        }
+      } catch (error) {
+        failures.push(`Could not restore the demoted administrator(s): ${error.message}`);
+      }
+    }
+  }
+
+  // Demote the person who initiated the prohibited change after attempting to
+  // reverse the affected members' role changes.
+  if (!actorJid) {
+    failures.push("Could not identify the person who initiated the role change, so that admin could not be demoted.");
+  } else if (!(await isConnectedOwner(client, actorIdentity))) {
+    try {
+      const results = await updateParticipantsAndCheck(
+        client,
+        jid,
+        [actorJid],
+        "demote",
+      );
+      for (const result of results) {
+        if (!result.success) {
+          failures.push(`Could not demote the responsible admin ${result.jid} (status: ${result.status}).`);
+        }
+      }
+    } catch (error) {
+      failures.push(`Could not demote the responsible admin: ${error.message}`);
+    }
+  }
+
+  if (failures.length) {
+    await notifyConnectedOwner(client, jid, failures.join("\n"));
+  }
 }
 Module(
   {
