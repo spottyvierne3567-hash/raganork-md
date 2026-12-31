@@ -12,6 +12,7 @@ function attachSocketFeatures(sock, bot) {
   sock.setProfilePicture = (jid, content) => setProfilePicture(bot, jid, content);
   sock.albumMessage = (jid, array, quoted) => albumMessage(bot, jid, array, quoted);
   sock.getAlbumMessages = (albumMessageId) => getAlbumMessages(bot, albumMessageId);
+  sock.contactCache = bot.contactCache;
   return sock;
 }
 
