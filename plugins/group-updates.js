@@ -668,35 +668,31 @@ Module(
         }
       }
       const exempt = byBot || isSudo(message.from);
-      if (action === "promote" && (await listed(antipromote))) {
-        if (exempt || (await isSuperAdmin(message, message.from))) return;
-        const revert = targets.filter((target) => !isBot(target.id, client));
-        if (!revert.length) return;
-        if (!(await isAdmin(message))) return;
-        await client.groupParticipantsUpdate(jid, [message.from], "demote");
-        return await client.groupParticipantsUpdate(
-          jid,
-          revert.map((target) => target.id),
-          "demote"
-        );
+      if (
+  (action === "promote" || action === "demote") &&
+  (message.from || message.authorPn) &&
+  targets.length
+) {
+  const actorIsOwner = await isConnectedOwner(client, [
+    message.from,
+    message.authorPn,
+  ]);
+
+  // A connected-owner action is exempt. Sudo users are intentionally not.
+  if (!actorIsOwner && (await listed(pdm))) {
+    await sendPdmNotification(message, targets);
+  }
+
+  if (!actorIsOwner && action === "promote" && (await listed(antipromote))) {
+    await enforceAntiPromotionRule(message, targets, "antipromote");
+    return;
+  }
+
+  if (!actorIsOwner && action === "demote" && (await listed(antidemote))) {
+    await enforceAntiPromotionRule(message, targets, "antidemote");
+    return;
+  }
       }
-      if (action === "demote" && (await listed(antidemote))) {
-        if (exempt || (await isSuperAdmin(message, message.from))) return;
-        if (targets.some((target) => isBot(target.id, client))) {
-          return await client.sendMessage(jid, {
-            text: Lang.BOT_DEMOTED.format(message.from.split("@")[0]),
-            mentions: await adminJids(),
-          });
-        }
-        if (!(await isAdmin(message))) return;
-        await client.groupParticipantsUpdate(jid, [message.from], "demote");
-        return await client.groupParticipantsUpdate(
-          jid,
-          targets.map((target) => target.id),
-          "promote"
-        );
-      }
-    }
 
     let greeted = message.participant;
     if (action === "add" && targets.length && (await listed(antifake))) {
