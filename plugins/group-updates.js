@@ -668,8 +668,7 @@ Module(
         }
       }
       const exempt = byBot || isSudo(message.from);
-    
-if (
+      if (
   (action === "promote" || action === "demote") &&
   (message.from || message.authorPn) &&
   targets.length
@@ -693,9 +692,8 @@ if (
     await enforceAntiPromotionRule(message, targets, "antidemote");
     return;
   }
-}
-
-    let greeted = message.participant;
+      }
+      let greeted = message.participant;
     if (action === "add" && targets.length && (await listed(antifake))) {
       const allowed = (config.ALLOWED || "").split(",");
       const fakes = targets.filter((target) => {
