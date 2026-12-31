@@ -112,7 +112,8 @@ Module(
 
 Module(
   {
-    pattern: "pdm ?(.*)",
+    pattern: "(?:pdm|notifypromote) ?(.*)",
+menuName: "pdm",
     adminOnly: true,
     fromMe: false,
     desc: Lang.DETECTS_PROMOTE_DEMOTE_AND_SENDS,
