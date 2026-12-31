@@ -668,7 +668,7 @@ Module(
         }
       }
       const exempt = byBot || isSudo(message.from);
-      
+    
 if (
   (action === "promote" || action === "demote") &&
   (message.from || message.authorPn) &&
@@ -694,6 +694,7 @@ if (
     return;
   }
 }
+
     let greeted = message.participant;
     if (action === "add" && targets.length && (await listed(antifake))) {
       const allowed = (config.ALLOWED || "").split(",");
