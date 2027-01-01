@@ -507,7 +507,13 @@ Module(
   async (message, match) => {
     const arg = match[1]?.trim().toLowerCase();
     if (arg !== "status" && !(await hostOnly(message))) return;
-    const loggedIn = await ytEngine.isLoggedIn();
+      let loggedIn;
+    try {
+      loggedIn = await ytEngine.isLoggedIn();
+    } catch (error) {
+      console.error("[youtube] authentication status check failed:", error);
+      return await message.sendReply(Lang.LOGIN_FAILED.format(error.message));
+    }
     if (arg === "status") {
       return await message.sendReply(loggedIn ? Lang.SIGNED_IN : Lang.NOT_SIGNED_IN);
     }
@@ -544,8 +550,13 @@ Module(
   },
   async (message) => {
     if (!(await hostOnly(message))) return;
-    await ytEngine.logout();
-    await message.sendReply(Lang.SIGNED_OUT);
+      try {
+      await ytEngine.logout();
+      await message.sendReply(Lang.SIGNED_OUT);
+    } catch (error) {
+      console.error("[youtube] sign-out failed:", error);
+      await message.sendReply(Lang.LOGIN_FAILED.format(error.message));
+      }
   }
 );
 
