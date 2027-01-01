@@ -426,6 +426,9 @@ function removeFiles(files) {
 
 function failureText(error) {
   if (error.code === "YT_LIMIT") return `_${error.message}_`;
+  if (error.code === "YT_AUTH_STORAGE_UNAVAILABLE") {
+    return "_YouTube login storage is unavailable. The owner should check the Neon connection before retrying._";
+  }
   if (error.code === "YT_IP_BLOCKED") {
     return Lang.IP_BLOCKED;
   }
