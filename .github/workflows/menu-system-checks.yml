@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - menu-system-v1-menu-auth-patch
+      - menu-system-auth
   pull_request:
     branches:
       - menu-system-v1
+      - menu-system-auth
 
 permissions:
   contents: read
